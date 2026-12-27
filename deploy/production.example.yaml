@@ -1,0 +1,9 @@
+image: registry.example.com/platform/tasks:1.0.0
+secretName: tasks-db
+# imagePullSecrets:
+#   - name: registry-credentials
+config:
+  DB_URL: jdbc:postgresql://postgres.example.com:5432/tasks?sslmode=verify-full&sslrootcert=/etc/ssl/certs/ca-certificates.crt
+  JWT_ISSUER: https://identity.example.com/realms/platform
+  JWT_JWKS_URI: https://identity.example.com/realms/platform/protocol/openid-connect/certs
+  JWT_AUDIENCE: tasks-api

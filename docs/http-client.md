@@ -1,0 +1,7 @@
+# Directory HTTP client
+
+The opt-in example exposes a DirectoryClient bean for GET /entries/{id}. The example exposes GET /api/v1/directory/{id} when enabled. The application security configuration requires a bearer token when authentication is enabled. Invalid identifiers return 400 and upstream failures return 502 using ProblemDetail. Identifiers accept 1–64 ASCII letters, digits, underscores and hyphens. Responses map to DirectoryEntry and must match the requested identifier. Transport and HTTP errors become a generic DirectoryUnavailableException without an upstream body or cause.
+
+Set DIRECTORY_ENABLED=true, DIRECTORY_BASE_URL=https://directory.example.org and DIRECTORY_TOKEN through your deployment environment. Spring resolves these to directory.enabled, directory.base-url and directory.token. Supply the token through a secret manager. The base must be an HTTPS origin without credentials, query, fragment or path. HTTP is accepted only for the literal 127.0.0.1 test origin. Redirects are disabled, connection timeout is 2 seconds and read timeout is 5 seconds. Configure network egress restrictions for the actual deployment. The example does not retry requests or cache results.
+
+DirectoryClientTest runs against a loopback HTTP server and checks authorization, path construction, response mapping, input rejection, configuration validation and sanitized errors. Add deployment-specific TLS, egress controls, metrics and rate limits as needed.

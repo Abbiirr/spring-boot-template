@@ -1,0 +1,153 @@
+name: spring-boot-template-integration
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: tasks
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: integration-db-password
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d tasks"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    ports:
+      - target: 5432
+        published: "0"
+        host_ip: 127.0.0.1
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--requirepass", "integration-redis-password"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "integration-redis-password", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    ports:
+      - target: 6379
+        published: "0"
+        host_ip: 127.0.0.1
+
+  kafka:
+    image: apache/kafka:3.9.0
+    environment:
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: "0"
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1"]
+      interval: 3s
+      timeout: 10s
+      retries: 30
+    ports:
+      - target: 9092
+        published: "0"
+        host_ip: 127.0.0.1
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    # The Alpine image's first-run entrypoint must repair its cookie ownership.
+    # Running the disposable fixture as root lets the entrypoint drop to the
+    # rabbitmq account after that repair; this stack has no persisted volume.
+    user: "0:0"
+    environment:
+      RABBITMQ_DEFAULT_USER: integration
+      RABBITMQ_DEFAULT_PASS: integration-rabbit-password
+      RABBITMQ_DEFAULT_VHOST: /
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    ports:
+      - target: 5672
+        published: "0"
+        host_ip: 127.0.0.1
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0.0
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: integration-admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: integration-admin-password
+      KC_HEALTH_ENABLED: "true"
+      KC_HOSTNAME: http://keycloak:8080
+    volumes:
+      - ./fixtures/keycloak/integration-realm.json:/opt/keycloak/data/import/integration-realm.json:ro
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/8080'"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+    ports:
+      - target: 8080
+        published: "0"
+        host_ip: 127.0.0.1
+
+  api:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/tasks
+      DB_USERNAME: app
+      DB_PASSWORD: integration-db-password
+      DB_POOL_SIZE: "5"
+      REDIS_ENABLED: "true"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: integration-redis-password
+      KAFKA_ENABLED: "true"
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      RABBIT_ENABLED: "true"
+      RABBIT_HOST: rabbitmq
+      RABBIT_PORT: "5672"
+      RABBIT_USERNAME: integration
+      RABBIT_PASSWORD: integration-rabbit-password
+      JOBS_ENABLED: "true"
+      APP_JOBS_TASK_SNAPSHOT_INITIAL_DELAY_MS: "1000"
+      APP_JOBS_TASK_SNAPSHOT_DELAY_MS: "2000"
+      DIRECTORY_ENABLED: "true"
+      DIRECTORY_BASE_URL: http://127.0.0.1:8081
+      DIRECTORY_TOKEN: directory-test-token
+      AUTH_ENABLED: "true"
+      JWT_ISSUER: http://keycloak:8080/realms/integration
+      JWT_JWKS_URI: http://keycloak:8080/realms/integration/protocol/openid-connect/certs
+      JWT_AUDIENCE: tasks-api
+      SWAGGER_ENABLED: "true"
+      SERVER_PORT: "8080"
+    ports:
+      - target: 8080
+        published: "0"
+        host_ip: 127.0.0.1
+
+  directory:
+    image: nginx:1.27-alpine
+    network_mode: service:api
+    depends_on:
+      api:
+        condition: service_started
+    volumes:
+      - ./fixtures/directory/nginx.conf:/etc/nginx/nginx.conf:ro

@@ -1,0 +1,21 @@
+# Layer over production.example.yaml after provisioning the integrations.
+# This selects every example. Disable features you do not use.
+# Add integration credentials to the Secret named by secretName.
+secretName: tasks-service-secrets
+config:
+  REDIS_ENABLED: "true"
+  REDIS_HOST: redis.example.com
+  REDIS_PORT: "6379"
+  REDIS_TASK_TTL: "5m"
+  SPRING_DATA_REDIS_SSL_ENABLED: "true"
+  KAFKA_ENABLED: "true"
+  KAFKA_BOOTSTRAP_SERVERS: kafka.example.com:9093
+  SPRING_KAFKA_SECURITY_PROTOCOL: SASL_SSL
+  SPRING_KAFKA_PROPERTIES_SASL_MECHANISM: SCRAM-SHA-512
+  RABBIT_ENABLED: "true"
+  RABBIT_HOST: rabbit.example.com
+  RABBIT_PORT: "5671"
+  SPRING_RABBITMQ_SSL_ENABLED: "true"
+  JOBS_ENABLED: "true"
+  DIRECTORY_ENABLED: "true"
+  DIRECTORY_BASE_URL: https://directory.example.com

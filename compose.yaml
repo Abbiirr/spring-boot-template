@@ -1,0 +1,14 @@
+services:
+  api:
+    image: ${API_IMAGE:?Supply a published API image}
+    env_file:
+      - ${API_ENV_FILE:?Supply the path to the protected runtime env file}
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 40s
+    ports:
+      - "127.0.0.1:8080:8080"

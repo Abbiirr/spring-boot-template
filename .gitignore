@@ -1,0 +1,17 @@
+.gradle/
+build/
+out/
+.idea/
+*.iml
+.classpath
+.project
+.settings/
+.env
+*.log
+.env.*
+!.env.example
+*.env
+*.private.yaml
+
+__pycache__/
+*.pyc

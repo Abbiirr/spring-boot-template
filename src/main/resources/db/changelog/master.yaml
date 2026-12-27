@@ -1,0 +1,9 @@
+databaseChangeLog:
+  - include:
+      file: db/changelog/001-tasks.sql
+  - include:
+      file: db/changelog/002-jobs.sql
+  - include:
+      file: db/changelog/003-kafka.sql
+  - include:
+      file: db/changelog/004-rabbit.sql
