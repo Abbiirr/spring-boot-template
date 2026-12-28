@@ -70,7 +70,7 @@ id="$(jq -er '.id | select(type == "number" and . > 0)' "$tmp/body")"
 [[ "$id" =~ ^[0-9]+$ ]]
 request "$base/api/v1/tasks/$id"
 jq -e '.title == "Smoke original"' "$tmp/body" >/dev/null
-key="starter:tasks:v1:{$id}"
+key="starter:tasks:v2:{$id}"
 [[ "$(redis_get "$key" | jq -r '.title')" == "Smoke original" ]]
 request -X PUT -H 'Content-Type: application/json' -d '{"title":"Smoke updated"}' "$base/api/v1/tasks/$id"
 [[ -z "$(redis_get "$key")" ]]

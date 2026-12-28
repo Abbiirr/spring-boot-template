@@ -57,16 +57,14 @@ services:
 
   rabbitmq:
     image: rabbitmq:3.13-management-alpine
-    # The Alpine image's first-run entrypoint must repair its cookie ownership.
-    # Running the disposable fixture as root lets the entrypoint drop to the
-    # rabbitmq account after that repair; this stack has no persisted volume.
-    user: "0:0"
     environment:
       RABBITMQ_DEFAULT_USER: integration
       RABBITMQ_DEFAULT_PASS: integration-rabbit-password
       RABBITMQ_DEFAULT_VHOST: /
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      # Health checks run as root. Without su-exec, a check that runs before the broker has started
+      # creates a root-owned Erlang cookie that the broker cannot read.
+      test: ["CMD", "su-exec", "rabbitmq", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 2s
       timeout: 5s
       retries: 30
@@ -87,6 +85,8 @@ services:
       - ./fixtures/keycloak/integration-realm.json:/opt/keycloak/data/import/integration-realm.json:ro
     healthcheck:
       test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/8080'"]
+      # A busy machine can need more than two minutes to import the realm.
+      start_period: 240s
       interval: 3s
       timeout: 5s
       retries: 40
@@ -127,6 +127,8 @@ services:
       RABBIT_USERNAME: integration
       RABBIT_PASSWORD: integration-rabbit-password
       JOBS_ENABLED: "true"
+      SAGA_ENABLED: "true"
+      OUTBOX_ENABLED: "true"
       APP_JOBS_TASK_SNAPSHOT_INITIAL_DELAY_MS: "1000"
       APP_JOBS_TASK_SNAPSHOT_DELAY_MS: "2000"
       DIRECTORY_ENABLED: "true"

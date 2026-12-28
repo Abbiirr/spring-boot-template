@@ -16,6 +16,8 @@ config:
   RABBIT_HOST: rabbit.example.com
   RABBIT_PORT: "5671"
   SPRING_RABBITMQ_SSL_ENABLED: "true"
+  OUTBOX_ENABLED: "true"
+  SAGA_ENABLED: "true"
   JOBS_ENABLED: "true"
   DIRECTORY_ENABLED: "true"
   DIRECTORY_BASE_URL: https://directory.example.com

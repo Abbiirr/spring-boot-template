@@ -3,6 +3,7 @@ secretName: tasks-db
 # imagePullSecrets:
 #   - name: registry-credentials
 config:
+  # For another database, build with that driver and follow docs/database.md.
   DB_URL: jdbc:postgresql://postgres.example.com:5432/tasks?sslmode=verify-full&sslrootcert=/etc/ssl/certs/ca-certificates.crt
   JWT_ISSUER: https://identity.example.com/realms/platform
   JWT_JWKS_URI: https://identity.example.com/realms/platform/protocol/openid-connect/certs

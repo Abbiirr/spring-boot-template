@@ -7,6 +7,44 @@
 {{- if not (index $config $key) }}{{ fail (printf "%s is required for JWT" $key) }}{{ end }}
 {{- end }}
 {{- end }}
+{{- range $key := list "SWAGGER_ENABLED" "REDIS_ENABLED" "KAFKA_ENABLED" "RABBIT_ENABLED" "JOBS_ENABLED" "DIRECTORY_ENABLED" "AUTH_SCOPES_ENABLED" "SAGA_ENABLED" "OUTBOX_ENABLED" }}
+{{- if hasKey $config $key }}
+{{- if not (has (toString (index $config $key)) (list "true" "false")) }}
+{{- fail (printf "%s must be true or false" $key) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- if and (eq (toString (get $config "AUTH_SCOPES_ENABLED")) "true") (ne (toString $config.AUTH_ENABLED) "true") }}
+{{- fail "AUTH_SCOPES_ENABLED requires AUTH_ENABLED=true" }}
+{{- end }}
+{{- if and (eq (toString (get $config "OUTBOX_ENABLED")) "true") (ne (toString (get $config "KAFKA_ENABLED")) "true") }}
+{{- fail "OUTBOX_ENABLED requires KAFKA_ENABLED=true" }}
+{{- end }}
+{{- if eq (toString (get $config "REDIS_ENABLED")) "true" }}
+{{- if not (or (get $config "REDIS_HOST") (get $config "SPRING_DATA_REDIS_HOST") (get $config "SPRING_DATA_REDIS_URL")) }}
+{{- fail "Redis host or URL is required when Redis is enabled" }}
+{{- end }}
+{{- end }}
+{{- if eq (toString (get $config "KAFKA_ENABLED")) "true" }}
+{{- if not (or (get $config "KAFKA_BOOTSTRAP_SERVERS") (get $config "SPRING_KAFKA_BOOTSTRAP_SERVERS")) }}
+{{- fail "Kafka bootstrap servers are required when Kafka is enabled" }}
+{{- end }}
+{{- end }}
+{{- if eq (toString (get $config "RABBIT_ENABLED")) "true" }}
+{{- if not (or (get $config "RABBIT_HOST") (get $config "SPRING_RABBITMQ_HOST") (get $config "SPRING_RABBITMQ_ADDRESSES")) }}
+{{- fail "RabbitMQ host or addresses are required when RabbitMQ is enabled" }}
+{{- end }}
+{{- end }}
+{{- if eq (toString (get $config "DIRECTORY_ENABLED")) "true" }}
+{{- if not (get $config "DIRECTORY_BASE_URL") }}
+{{- fail "DIRECTORY_BASE_URL is required when the directory is enabled" }}
+{{- end }}
+{{- end }}
+{{- range $key := list "DB_USERNAME" "DB_PASSWORD" "REDIS_PASSWORD" "SPRING_DATA_REDIS_PASSWORD" "RABBIT_USERNAME" "RABBIT_PASSWORD" "SPRING_RABBITMQ_USERNAME" "SPRING_RABBITMQ_PASSWORD" "DIRECTORY_TOKEN" "SPRING_KAFKA_PROPERTIES_SASL_JAAS_CONFIG" }}
+{{- if hasKey $config $key }}
+{{- fail (printf "%s must be supplied through the external Secret" $key) }}
+{{- end }}
+{{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
