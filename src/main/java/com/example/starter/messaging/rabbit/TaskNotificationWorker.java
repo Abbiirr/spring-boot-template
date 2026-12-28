@@ -1,6 +1,7 @@
 package com.example.starter.messaging.rabbit;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.RequiredArgsConstructor;
 import org.springframework.amqp.AmqpRejectAndDontRequeueException;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
@@ -11,19 +12,15 @@ import java.io.IOException;
 
 @Component
 @ConditionalOnProperty(name = "app.rabbit.enabled", havingValue = "true")
+@RequiredArgsConstructor
 class TaskNotificationWorker {
     private final ObjectMapper mapper;
     private final TaskNotificationReceipt receipts;
 
-    TaskNotificationWorker(ObjectMapper mapper, TaskNotificationReceipt receipts) {
-        this.mapper = mapper;
-        this.receipts = receipts;
-    }
-
     @RabbitListener(queues = RabbitConfiguration.QUEUE)
     public void receive(Message message) {
         try {
-            var event = mapper.readValue(message.getBody(), TaskNotification.class);
+            TaskNotification event = mapper.readValue(message.getBody(), TaskNotification.class);
             receipts.record(event);
         } catch (IOException | RuntimeException e) {
             // A failed transaction must never be acknowledged as successful.

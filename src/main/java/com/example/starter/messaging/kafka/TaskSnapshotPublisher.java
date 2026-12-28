@@ -1,10 +1,12 @@
 package com.example.starter.messaging.kafka;
 
+import com.example.starter.task.TaskLookup;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.kafka.KafkaException;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -16,31 +18,24 @@ import java.util.concurrent.TimeoutException;
 
 @Service
 @ConditionalOnProperty(name = "app.kafka.enabled", havingValue = "true")
+@RequiredArgsConstructor
 class TaskSnapshotPublisher {
-    private final JdbcTemplate jdbc;
+    private final TaskLookup tasks;
     private final KafkaTemplate<Object, Object> kafka;
     private final ObjectMapper json;
 
-    TaskSnapshotPublisher(JdbcTemplate jdbc, KafkaTemplate<Object, Object> kafka, ObjectMapper json) {
-        this.jdbc = jdbc;
-        this.kafka = kafka;
-        this.json = json;
-    }
-
     void publish(long taskId, UUID eventId) {
-        var titles = jdbc.queryForList("SELECT title FROM tasks WHERE id = ?", String.class, taskId);
-        if (titles.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Task not found");
-        }
+        String title = tasks.findTitle(taskId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Task not found"));
         try {
-            String payload = json.writeValueAsString(new TaskSnapshotEvent(eventId, taskId, titles.getFirst()));
+            String payload = json.writeValueAsString(new TaskSnapshotEvent(eventId, taskId, title));
             kafka.send("task-snapshots", Long.toString(taskId), payload).get(15, TimeUnit.SECONDS);
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Cannot serialize task snapshot", e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Publication interrupted", e);
-        } catch (ExecutionException | TimeoutException e) {
+        } catch (ExecutionException | TimeoutException | KafkaException e) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Publication not confirmed", e);
         }
     }

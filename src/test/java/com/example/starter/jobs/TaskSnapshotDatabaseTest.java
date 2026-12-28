@@ -1,48 +1,47 @@
 package com.example.starter.jobs;
 
+import com.example.starter.Concurrently;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.transaction.annotation.Transactional;
 
-import javax.sql.DataSource;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.Callable;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(properties = {"app.auth.enabled=false", "app.jobs.enabled=false"})
 @ActiveProfiles("test")
 class TaskSnapshotDatabaseTest {
-    @Autowired TaskSnapshotService snapshots;
-    @Autowired JdbcTemplate jdbc;
-    @Autowired DataSource dataSource;
+    @Autowired TaskSnapshotService service;
+    @Autowired TaskDailySnapshotRepository snapshots;
 
-    @Test
-    @Transactional
-    void capturesOnlyOncePerUtcDay() {
-        jdbc.update("DELETE FROM task_daily_snapshots WHERE snapshot_day = (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date");
-        assertThat(snapshots.capture()).isTrue();
-        assertThat(snapshots.capture()).isFalse();
-        Integer count = jdbc.queryForObject("""
-                SELECT sampled_task_count FROM task_daily_snapshots
-                WHERE snapshot_day = (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date
-                """, Integer.class);
-        assertThat(count).isBetween(0, 1000);
+    @BeforeEach
+    void clean() {
+        snapshots.deleteAll();
+        assertThat(snapshots.count()).isZero();
     }
 
     @Test
-    void skipsWhileAnotherConnectionHoldsTheLock() throws Exception {
-        try (var connection = dataSource.getConnection()) {
-            connection.setAutoCommit(false);
-            try {
-                try (var statement = connection.createStatement()) {
-                    statement.execute("SELECT pg_advisory_xact_lock(714205, 1)");
-                }
-                assertThat(snapshots.capture()).isFalse();
-            } finally {
-                connection.rollback();
-            }
-        }
+    void capturesOnlyOncePerUtcDay() {
+        assertThat(service.capture()).isTrue();
+        assertThat(service.capture()).isFalse();
+        List<TaskDailySnapshot> stored = snapshots.findAll();
+        assertThat(stored).hasSize(1);
+        assertThat(stored.getFirst().getId()).isEqualTo(LocalDate.now(ZoneOffset.UTC));
+        assertThat(stored.getFirst().sampledTaskCount()).isBetween(0, 1000);
+    }
+
+    @Test
+    void competingReplicasCreateExactlyOneSnapshot() throws Exception {
+        Callable<Boolean> capture = service::capture;
+        List<Boolean> results = Concurrently.run(Collections.nCopies(6, capture));
+        assertThat(results).containsOnlyOnce(true);
+        assertThat(snapshots.count()).isEqualTo(1);
     }
 }

@@ -1,5 +1,6 @@
 package com.example.starter.integrations.directory;
 
+import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -10,12 +11,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @ConditionalOnProperty(name = "directory.enabled", havingValue = "true")
+@RequiredArgsConstructor
 public class DirectoryController {
     private final DirectoryClient client;
-
-    public DirectoryController(DirectoryClient client) {
-        this.client = client;
-    }
 
     @GetMapping("/api/v1/directory/{id}")
     public DirectoryEntry lookup(@PathVariable("id") String id) {

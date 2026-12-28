@@ -1,14 +1,12 @@
 package com.example.starter.integrations.directory;
 
+import lombok.RequiredArgsConstructor;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
+@RequiredArgsConstructor
 public final class DirectoryClient {
     private final RestClient client;
-
-    public DirectoryClient(RestClient client) {
-        this.client = client;
-    }
 
     public DirectoryEntry lookup(String id) {
         if (id == null || !id.matches("[A-Za-z0-9_-]{1,64}")) {

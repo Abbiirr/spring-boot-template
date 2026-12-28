@@ -12,7 +12,7 @@ public class OpenApiConfiguration {
     @Bean
     OpenAPI apiDocs(@Value("${app.auth.enabled}") boolean secured,
                     @Value("${spring.application.name}") String name) {
-        var api = new OpenAPI().info(new Info().title(name).version("v1"));
+        OpenAPI api = new OpenAPI().info(new Info().title(name).version("v1"));
         if (secured) {
             api.components(new Components().addSecuritySchemes("bearerAuth",
                     new SecurityScheme().type(SecurityScheme.Type.HTTP).scheme("bearer").bearerFormat("JWT")))

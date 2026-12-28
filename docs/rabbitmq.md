@@ -2,7 +2,7 @@
 
 Enable with `RABBIT_ENABLED=true` and provide `RABBIT_HOST`, `RABBIT_USERNAME` and `RABBIT_PASSWORD`. The corresponding `SPRING_RABBITMQ_*` settings are supported. Startup requires an explicit host and credentials. With the flag off, the notification routes,
 listener and broker configuration are absent. The receipt table is still managed
-by Liquibase. PostgreSQL is required for the example's conflict-safe insert.
+by Liquibase.
 
 ## Local setup
 
@@ -36,9 +36,13 @@ normal database and authentication settings.
 The producer publishes persistent JSON to the durable direct exchange
 `tasks.events`, using routing key `task.notification`. The durable
 `tasks.notifications` queue is bound to that key. The worker validates the
-message and inserts a receipt in PostgreSQL. The event ID is the primary key,
+message and inserts a receipt in the database. The event ID is the primary key,
 so redelivery of the same event cannot create a second receipt. The transaction
 commits before the listener returns and the container acknowledges the message.
+An identical event ID and task ID is accepted as a redelivery. Reusing an event
+ID for a different task is rejected and sent to the DLQ. Concurrent inserts
+resolve through the primary key. A rejected insert is followed by a new
+transaction that compares the event with the committed row.
 
 ## Failure handling
 

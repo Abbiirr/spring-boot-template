@@ -2,6 +2,8 @@ package com.example.starter.messaging.rabbit;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.RequiredArgsConstructor;
+import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageBuilder;
 import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.connection.CorrelationData;
@@ -13,25 +15,21 @@ import java.util.concurrent.TimeUnit;
 
 @Service
 @ConditionalOnProperty(name = "app.rabbit.enabled", havingValue = "true")
+@RequiredArgsConstructor
 class TaskNotificationPublisher {
     private final RabbitTemplate rabbit;
     private final ObjectMapper mapper;
 
-    TaskNotificationPublisher(RabbitTemplate rabbit, ObjectMapper mapper) {
-        this.rabbit = rabbit;
-        this.mapper = mapper;
-    }
-
     void publish(TaskNotification event) {
         try {
-            var correlation = new CorrelationData(event.eventId().toString());
-            var message = MessageBuilder.withBody(mapper.writeValueAsBytes(event))
+            CorrelationData correlation = new CorrelationData(event.eventId().toString());
+            Message message = MessageBuilder.withBody(mapper.writeValueAsBytes(event))
                     .setContentType(MessageProperties.CONTENT_TYPE_JSON)
                     .setMessageId(event.eventId().toString())
                     .setDeliveryMode(org.springframework.amqp.core.MessageDeliveryMode.PERSISTENT)
                     .build();
             rabbit.send(RabbitConfiguration.EXCHANGE, RabbitConfiguration.ROUTING, message, correlation);
-            var confirm = correlation.getFuture().get(10, TimeUnit.SECONDS);
+            CorrelationData.Confirm confirm = correlation.getFuture().get(10, TimeUnit.SECONDS);
             if (!confirm.isAck()) {
                 throw new IllegalStateException("Broker rejected notification");
             }

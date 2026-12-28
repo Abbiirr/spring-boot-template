@@ -13,7 +13,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(
             MethodArgumentNotValidException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
-        var body = ProblemDetail.forStatusAndDetail(status, "Request validation failed");
+        ProblemDetail body = ProblemDetail.forStatusAndDetail(status, "Request validation failed");
         body.setProperty("fieldErrors", ex.getBindingResult().getFieldErrors().stream()
                 .map(e -> new FieldError(e.getField(), e.getDefaultMessage())).toList());
         return handleExceptionInternal(ex, body, headers, status, request);

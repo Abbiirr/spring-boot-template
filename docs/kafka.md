@@ -4,7 +4,7 @@ Enable with `KAFKA_ENABLED=true` and set `KAFKA_BOOTSTRAP_SERVERS` or `SPRING_KA
 
 Send a JSON body such as `{"eventId":"4d8960ec-7358-46a0-86df-746b1ab85922"}`. Generate a UUID for each logical publication and reuse it when retrying the same publication. The endpoint reads the task and waits for broker acknowledgement. A timeout can leave delivery uncertain. A successful response means the broker acknowledged the message, and the audit projection is eventually consistent.
 
-The message key is the task ID. The JSON value contains eventId, taskId and title. The consumer writes to task_snapshot_audit in a database transaction. Repeated identical event IDs are safe. Conflicting reuse is rejected. Kafka offsets may be committed after a database commit, so redelivery is expected. This example does not provide an atomic database and Kafka transaction or an outbox.
+The message key is the task ID. The JSON value contains eventId, taskId and title. The consumer writes to task_snapshot_audit in a database transaction. Repeated identical event IDs are safe. Conflicting reuse is rejected. Kafka offsets may be committed after a database commit, so redelivery is expected. This endpoint does not provide an atomic database and Kafka transaction. The [Outbox](outbox.md) stores events in the transaction of the task change instead.
 
 ## Provisioning and operations
 

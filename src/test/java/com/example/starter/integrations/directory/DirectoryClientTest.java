@@ -1,6 +1,7 @@
 package com.example.starter.integrations.directory;
 
 import com.sun.net.httpserver.HttpServer;
+import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicReference;
@@ -27,7 +28,7 @@ class DirectoryClientTest {
                     "{\"id\":\"abc\",\"displayName\":\"Example\"}").getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
             exchange.sendResponseHeaders(failure ? 500 : 200, body.length);
-            try (var out = exchange.getResponseBody()) { out.write(body); }
+            try (OutputStream out = exchange.getResponseBody()) { out.write(body); }
         });
         server.start();
         base = "http://127.0.0.1:" + server.getAddress().getPort();
@@ -54,7 +55,7 @@ class DirectoryClientTest {
 
     @Test
     void rejectsUnsafeConfiguration() {
-        var configuration = new DirectoryConfiguration();
+        DirectoryConfiguration configuration = new DirectoryConfiguration();
         assertThatIllegalArgumentException().isThrownBy(() -> configuration.directoryClient(
                 "http://example.com", "token"));
         assertThatIllegalArgumentException().isThrownBy(() -> configuration.directoryClient(

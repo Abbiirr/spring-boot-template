@@ -2,24 +2,22 @@ package com.example.starter.messaging.kafka;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
 
 @Component
 @ConditionalOnProperty(name = "app.kafka.enabled", havingValue = "true")
+@RequiredArgsConstructor
 class TaskSnapshotConsumer {
     private final ObjectMapper json;
-    private final JdbcTemplate jdbc;
+    private final SnapshotAuditRepository audits;
+    private final Clock clock;
 
-    TaskSnapshotConsumer(ObjectMapper json, JdbcTemplate jdbc) {
-        this.json = json;
-        this.jdbc = jdbc;
-    }
-
-    @Transactional
     @KafkaListener(topics = "task-snapshots", groupId = "task-snapshot-audit")
     public void consume(String payload) {
         TaskSnapshotEvent event;
@@ -32,16 +30,12 @@ class TaskSnapshotConsumer {
                 || event.title() == null || event.title().isBlank() || event.title().length() > 120) {
             throw new IllegalArgumentException("Invalid snapshot fields");
         }
-        int inserted = jdbc.update("""
-                INSERT INTO task_snapshot_audit (event_id, task_id, title)
-                VALUES (?, ?, ?) ON CONFLICT (event_id) DO NOTHING
-                """, event.eventId(), event.taskId(), event.title());
-        if (inserted == 0) {
-            Integer matches = jdbc.queryForObject("""
-                    SELECT COUNT(*) FROM task_snapshot_audit
-                    WHERE event_id = ? AND task_id = ? AND title = ?
-                    """, Integer.class, event.eventId(), event.taskId(), event.title());
-            if (matches == null || matches != 1) {
+        try {
+            // The insert commits in its own transaction. The primary key decides which delivery is first.
+            audits.saveAndFlush(new SnapshotAudit(event, clock.instant()));
+        } catch (DataIntegrityViolationException duplicate) {
+            TaskSnapshotEvent recorded = audits.findById(event.eventId()).orElseThrow(() -> duplicate).event();
+            if (!recorded.equals(event)) {
                 throw new IllegalArgumentException("Event ID reused with different contents");
             }
         }

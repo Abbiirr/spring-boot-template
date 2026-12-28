@@ -1,32 +1,47 @@
 package com.example.starter.jobs;
 
-import org.springframework.jdbc.core.JdbcTemplate;
+import com.example.starter.task.TaskLookup;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.time.Clock;
+import java.time.LocalDate;
 
 @Service
 class TaskSnapshotService {
-    // Reserve this two-integer advisory lock key for the task snapshot job.
-    private static final String LOCK_SQL = "SELECT pg_try_advisory_xact_lock(714205, 1)";
-    private static final String INSERT_SQL = """
-            INSERT INTO task_daily_snapshots (snapshot_day, sampled_task_count, captured_at)
-            SELECT (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date, count(*), CURRENT_TIMESTAMP
-            FROM (SELECT id FROM tasks ORDER BY id DESC LIMIT 1000) recent
-            ON CONFLICT (snapshot_day) DO NOTHING
-            """;
+    static final int SAMPLE_LIMIT = 1_000;
 
-    private final JdbcTemplate jdbc;
+    private final TaskDailySnapshotRepository snapshots;
+    private final TaskLookup tasks;
+    private final Clock clock;
+    private final TransactionTemplate transaction;
 
-    TaskSnapshotService(JdbcTemplate jdbc) {
-        this.jdbc = jdbc;
+    TaskSnapshotService(TaskDailySnapshotRepository snapshots, TaskLookup tasks, Clock clock,
+                        PlatformTransactionManager manager) {
+        this.snapshots = snapshots;
+        this.tasks = tasks;
+        this.clock = clock;
+        this.transaction = new TransactionTemplate(manager);
+        this.transaction.setTimeout(10);
     }
 
-    /** Returns true only when this transaction creates the day's snapshot. */
-    @Transactional(timeout = 10)
+    /** Returns true only when this call creates the UTC day's snapshot. */
     public boolean capture() {
-        if (!Boolean.TRUE.equals(jdbc.queryForObject(LOCK_SQL, Boolean.class))) {
-            return false;
+        LocalDate day = LocalDate.now(clock);
+        try {
+            return Boolean.TRUE.equals(transaction.execute(status -> insertIfMissing(day)));
+        } catch (DataIntegrityViolationException conflict) {
+            // The primary key picks one winner when replicas capture the same day concurrently.
+            if (snapshots.existsById(day)) return false;
+            throw conflict;
         }
-        return jdbc.update(INSERT_SQL) == 1;
+    }
+
+    private boolean insertIfMissing(LocalDate day) {
+        if (snapshots.existsById(day)) return false;
+        snapshots.saveAndFlush(new TaskDailySnapshot(day, tasks.countNewest(SAMPLE_LIMIT), clock.instant()));
+        return true;
     }
 }

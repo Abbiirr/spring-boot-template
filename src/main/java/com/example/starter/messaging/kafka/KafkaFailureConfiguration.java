@@ -14,10 +14,10 @@ import org.springframework.util.backoff.FixedBackOff;
 class KafkaFailureConfiguration {
     @Bean
     DefaultErrorHandler kafkaErrorHandler(KafkaTemplate<Object, Object> kafka) {
-        var recoverer = new DeadLetterPublishingRecoverer(kafka,
+        DeadLetterPublishingRecoverer recoverer = new DeadLetterPublishingRecoverer(kafka,
                 (record, exception) -> new TopicPartition(record.topic() + ".DLT", -1));
         recoverer.setFailIfSendResultIsError(true);
-        var handler = new DefaultErrorHandler(recoverer, new FixedBackOff(1000L, 2L));
+        DefaultErrorHandler handler = new DefaultErrorHandler(recoverer, new FixedBackOff(1000L, 2L));
         handler.addNotRetryableExceptions(IllegalArgumentException.class);
         return handler;
     }

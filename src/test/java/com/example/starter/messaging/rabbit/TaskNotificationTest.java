@@ -7,9 +7,12 @@ import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.*;
@@ -21,7 +24,7 @@ class TaskNotificationTest {
 
     @Test
     void publisherWaitsForBrokerConfirmation() {
-        var rabbit = mock(RabbitTemplate.class);
+        RabbitTemplate rabbit = mock(RabbitTemplate.class);
         doAnswer(call -> {
             CorrelationData correlation = call.getArgument(3);
             correlation.getFuture().complete(new CorrelationData.Confirm(true, null));
@@ -35,7 +38,7 @@ class TaskNotificationTest {
 
     @Test
     void publisherReportsBrokerRejection() {
-        var rabbit = mock(RabbitTemplate.class);
+        RabbitTemplate rabbit = mock(RabbitTemplate.class);
         doAnswer(call -> {
             CorrelationData correlation = call.getArgument(3);
             correlation.getFuture().complete(new CorrelationData.Confirm(false, "rejected"));
@@ -48,24 +51,38 @@ class TaskNotificationTest {
 
     @Test
     void workerRecordsValidEventAndRejectsMalformedPayload() throws Exception {
-        var receipts = mock(TaskNotificationReceipt.class);
-        var worker = new TaskNotificationWorker(mapper, receipts);
-        var event = new TaskNotification(UUID.randomUUID(), 42L);
+        TaskNotificationReceipt receipts = mock(TaskNotificationReceipt.class);
+        TaskNotificationWorker worker = new TaskNotificationWorker(mapper, receipts);
+        TaskNotification event = new TaskNotification(UUID.randomUUID(), 42L);
         worker.receive(new Message(mapper.writeValueAsBytes(event), new MessageProperties()));
         verify(receipts).record(event);
-        var malformed = new Message("{".getBytes(StandardCharsets.UTF_8), new MessageProperties());
+        Message malformed = new Message("{".getBytes(StandardCharsets.UTF_8), new MessageProperties());
         assertThatThrownBy(() -> worker.receive(malformed))
                 .isInstanceOf(AmqpRejectAndDontRequeueException.class);
     }
 
     @Test
-    void receiptUsesDatabaseConflictProtectionAndRejectsInvalidEvents() {
-        var jdbc = mock(JdbcTemplate.class);
-        var receipts = new TaskNotificationReceipt(jdbc);
-        var event = new TaskNotification(UUID.randomUUID(), 42L);
+    void receiptInsertsWithoutReadingAndRejectsInvalidEvents() {
+        NotificationReceiptRepository stored = mock(NotificationReceiptRepository.class);
+        TaskNotificationReceipt receipts = new TaskNotificationReceipt(stored, Clock.systemUTC());
+        TaskNotification event = new TaskNotification(UUID.randomUUID(), 42L);
         receipts.record(event);
-        verify(jdbc).update(contains("ON CONFLICT (event_id) DO NOTHING"), eq(event.eventId()), eq(42L));
+        verify(stored).saveAndFlush(argThat(receipt -> receipt.event().equals(event)));
+        verifyNoMoreInteractions(stored);
         assertThatThrownBy(() -> receipts.record(new TaskNotification(null, 42L)))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void acceptsMatchingRedeliveryAndRejectsConflictingReuse() {
+        NotificationReceiptRepository stored = mock(NotificationReceiptRepository.class);
+        TaskNotificationReceipt receipts = new TaskNotificationReceipt(stored, Clock.systemUTC());
+        TaskNotification event = new TaskNotification(UUID.randomUUID(), 42L);
+        when(stored.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException("duplicate"));
+        when(stored.findById(event.eventId())).thenReturn(Optional.of(new NotificationReceipt(event, Instant.now())));
+        receipts.record(event);
+        assertThatThrownBy(() -> receipts.record(new TaskNotification(event.eventId(), 43L)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("different contents");
     }
 }
