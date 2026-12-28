@@ -2,7 +2,9 @@
 
 ## Resolution
 
-`build.gradle` applies the Spring Boot 3.5.16 Gradle plugin and imports its dependency BOM using `implementation platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)`. This supplies compatible versions for managed coordinates such as Spring starters, Liquibase and the PostgreSQL driver. The BOM constrains library versions and does not install services. Springdoc is explicitly pinned because it is outside Boot's managed set. The project uses Java 21 and the Gradle wrapper.
+`build.gradle` applies the Spring Boot 3.5.16 Gradle plugin and imports its dependency BOM using `implementation platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)`. This supplies compatible versions for managed coordinates such as Spring starters, Liquibase and the JDBC drivers. The `database` property in `gradle.properties` selects the one driver that is packaged. See [Database](database.md). The BOM constrains library versions and does not install services. Springdoc is explicitly pinned because it is outside Boot's managed set. The project uses Java 21 and the Gradle wrapper.
+
+Lombok is used only for `@RequiredArgsConstructor`, at the version that Boot manages. It is a compile-time dependency and is not packaged. Declare injected dependencies as `private final` fields. Write a constructor by hand when it validates or converts its arguments. An optional dependency is a `@Nullable` field.
 
 Use `implementation` for application libraries, `runtimeOnly` for the JDBC driver, and `testImplementation` for test libraries. Add a dependency only when code or an enabled integration needs it. If adding a cloud stack here, check its compatibility with Boot and import the corresponding BOM deliberately.
 
@@ -19,7 +21,7 @@ Review Boot release notes, supported Java versions and the compatibility of exte
 .\gradlew.bat test bootJar
 ```
 
-Use `./gradlew` on Unix. Dependency insight shows selection reasons and paths for conflicting versions. Run the wrapper build in CI with Java 21, a disposable PostgreSQL instance and the test database environment variables described in [database.md](database.md). Test optional integrations in jobs that provision their services. Check the produced executable jar and verify health endpoints during deployment.
+Use `./gradlew` on Unix. Dependency insight shows selection reasons and paths for conflicting versions. Run the wrapper build in CI with Java 21, a disposable database and the test database environment variables described in [database.md](database.md). Test optional integrations in jobs that provision their services. Check the produced executable jar and verify health endpoints during deployment.
 
 ## Repositories and credentials
 

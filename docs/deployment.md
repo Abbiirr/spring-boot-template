@@ -1,12 +1,12 @@
 # Build, deployment and recovery
 
-This service is a stateless Java 21 container. PostgreSQL and the OpenID
+This service is a stateless Java 21 container. The database and the OpenID
 Connect issuer are external dependencies. Keep production values and secrets
 in the environment/cluster configuration, not in this repository.
 
 ## 1. CI verification
 
-Run `ci/verify.sh` in CI with a dedicated, disposable PostgreSQL database. The
+Run `ci/verify.sh` in CI with a dedicated, disposable database. The
 three variables below are required (and are consumed by
 `src/test/resources/application-test.yml`):
 

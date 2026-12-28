@@ -1,6 +1,6 @@
 # Production infrastructure
 
-This template is a stateless Spring Boot API. PostgreSQL and the OpenID Connect
+This template is a stateless Spring Boot API. The database and the OpenID Connect
 issuer are external dependencies; the application does not create either one.
 `src/main/resources/application.yml` is the source of truth for the runtime
 names below.
@@ -12,9 +12,10 @@ Set these variables in the deployment environment (do not commit a populated
 
 | Variable | Classification | Notes |
 | --- | --- | --- |
-| `DB_URL` | configuration | PostgreSQL JDBC URL; use `sslmode=verify-full` and a CA trust path in production. |
+| `DB_URL` | configuration | JDBC URL of the database that the build selects. For PostgreSQL use `sslmode=verify-full` and a CA trust path in production. |
 | `DB_USERNAME`, `DB_PASSWORD` | secret | Dedicated application database principal and password. |
-| `DB_POOL_SIZE` | configuration | Hikari maximum pool size; default is `10`. Size the sum of all replica pools below PostgreSQL's connection budget. |
+| `DB_POOL_SIZE` | configuration | Hikari maximum pool size; default is `10`. Size the sum of all replica pools below the connection budget of the database. |
+| `SPRING_DATASOURCE_HIKARI_TRANSACTIONISOLATION` | configuration | Set to `TRANSACTION_READ_COMMITTED` for MySQL and MariaDB. Not needed for other databases. |
 | `AUTH_ENABLED` | configuration | Defaults to `true`; see the warning below. |
 | `JWT_ISSUER`, `JWT_JWKS_URI`, `JWT_AUDIENCE` | configuration | Required when authentication is enabled. The decoder validates issuer, `exp`, and membership of the configured audience. |
 | `SWAGGER_ENABLED` | configuration | Defaults to `false`; enable only behind an appropriate internal/network control. |
@@ -29,14 +30,17 @@ database password by updating the Secret and rolling the Deployment. The chart
 already fails fast when `DB_URL` or the JWT settings required by enabled auth
 are absent.
 
-CI must provide a disposable PostgreSQL database through `TEST_DB_URL`,
+CI must provide a disposable database through `TEST_DB_URL`,
 `TEST_DB_USERNAME`, and `TEST_DB_PASSWORD`; `ci/verify.sh` requires these before
 running the Gradle build. Do not reuse production credentials or a production
 database for tests.
 
-## PostgreSQL
+## Database
 
-Provision PostgreSQL separately, in the same private network as the API where
+PostgreSQL is the default. See [Database](database.md) for other supported databases and
+the settings they need. The rest of this section uses PostgreSQL names.
+
+Provision the database separately, in the same private network as the API where
 possible. Require TLS certificate verification (`sslmode=verify-full`), provide
 the server CA in the image/host trust store, and use a hostname matching the
 certificate. Create a database with a dedicated migration owner and a separate runtime role. Grant only
@@ -57,7 +61,7 @@ multi-replica rollout, ensure only one migration process runs at a time (or use
 Liquibase's database lock), and deploy backward-compatible schema changes
 before code that requires them. Take an automated, encrypted, tested backup
 before migrations and retain point-in-time recovery/WAL according to the
-environment's RPO. Periodically restore a backup into an isolated PostgreSQL
+environment's RPO. Periodically restore a backup into an isolated database
 instance and verify the service can read it.
 
 ## Keycloak / external OIDC
