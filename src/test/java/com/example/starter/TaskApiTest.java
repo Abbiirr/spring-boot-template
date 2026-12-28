@@ -7,6 +7,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 
 import static org.springframework.http.MediaType.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -26,7 +27,7 @@ class TaskApiTest {
 
     @Test
     void updatedTaskCanBeRead() throws Exception {
-        var result = mvc.perform(post("/api/v1/tasks").contentType(APPLICATION_JSON)
+        MvcResult result = mvc.perform(post("/api/v1/tasks").contentType(APPLICATION_JSON)
                         .content("{\"title\":\"Original\"}"))
                 .andExpect(status().isCreated()).andReturn();
         String location = result.getResponse().getHeader("Location");
@@ -56,7 +57,7 @@ class TaskApiTest {
 
     @Test
     void createdTaskCanBeReadAtItsLocation() throws Exception {
-        var result = mvc.perform(post("/api/v1/tasks").contentType(APPLICATION_JSON)
+        MvcResult result = mvc.perform(post("/api/v1/tasks").contentType(APPLICATION_JSON)
                         .content("{\"title\":\"  First task  \"}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").isNumber())

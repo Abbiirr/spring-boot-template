@@ -44,7 +44,7 @@ class RedisTaskCache implements TaskCache {
     }
 
     private String key(long id) {
-        return "starter:tasks:v1:{" + id + "}";
+        return "starter:tasks:v2:{" + id + "}";
     }
 
     private List<String> keys(long id) {
@@ -57,7 +57,7 @@ class RedisTaskCache implements TaskCache {
             String value = redis.opsForValue().get(key(id));
             if (value == null) return Optional.empty();
             TaskResponse task = mapper.readValue(value, TaskResponse.class);
-            if (task == null || task.id() != id || task.title() == null) return Optional.empty();
+            if (task == null || task.id() != id || task.title() == null || task.version() < 0) return Optional.empty();
             return Optional.of(task);
         } catch (RuntimeException | JsonProcessingException ex) {
             log.warn("Task cache read failed for id {} ({})", id, ex.getClass().getSimpleName());

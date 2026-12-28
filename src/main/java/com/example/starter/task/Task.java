@@ -2,15 +2,20 @@ package com.example.starter.task;
 
 import jakarta.persistence.*;
 
+/** Public only so that the query subpackage can name the type. Its behavior stays internal to this package. */
 @Entity
 @Table(name = "tasks")
-class Task {
+public class Task {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
     @Column(nullable = false, length = 120)
     private String title;
+
+    @Version
+    @Column(nullable = false)
+    private long version;
 
     protected Task() {}
 
@@ -23,6 +28,6 @@ class Task {
     }
 
     TaskResponse response() {
-        return new TaskResponse(id, title);
+        return new TaskResponse(id, title, version);
     }
 }

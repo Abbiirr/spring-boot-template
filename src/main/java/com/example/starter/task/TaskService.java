@@ -1,45 +1,64 @@
 package com.example.starter.task;
 
-import org.springframework.beans.factory.ObjectProvider;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.Optional;
+
 @Service
+@RequiredArgsConstructor
 class TaskService {
     private final TaskRepository tasks;
+    /** Null unless the Redis cache is enabled. */
+    @Nullable
     private final TaskCache cache;
-
-    TaskService(TaskRepository tasks, ObjectProvider<TaskCache> cache) {
-        this.tasks = tasks;
-        this.cache = cache.getIfAvailable();
-    }
 
     @Transactional
     public TaskResponse create(String title) {
-        return tasks.save(new Task(title.strip())).response();
+        TaskResponse response = tasks.save(new Task(title.strip())).response();
+        return response;
     }
 
     @Transactional(readOnly = true)
     public TaskResponse get(long id) {
         if (cache == null) return find(id);
-        var cached = cache.get(id);
+        Optional<TaskResponse> cached = cache.get(id);
         if (cached.isPresent()) return cached.get();
-        var generation = cache.generation(id);
-        var task = find(id);
+        Optional<String> generation = cache.generation(id);
+        TaskResponse task = find(id);
         generation.ifPresent(token -> afterCommit(() -> cache.put(task, token)));
         return task;
     }
 
     @Transactional
     public TaskResponse update(long id, String title) {
-        var task = tasks.findById(id).orElseThrow(TaskService::notFound);
+        return update(id, title, null);
+    }
+
+    @Transactional
+    public TaskResponse update(long id, String title, String ifMatch) {
+        Task task = tasks.findById(id).orElseThrow(TaskService::notFound);
+        if (ifMatch != null && !TaskEtags.matches(ifMatch, task.response().version())) {
+            throw new ResponseStatusException(HttpStatus.PRECONDITION_FAILED, "Task version has changed");
+        }
         task.rename(title.strip());
+        try {
+            tasks.flush();
+        } catch (OptimisticLockingFailureException | jakarta.persistence.OptimisticLockException ex) {
+            // Without the cause: Spring would otherwise select the handler for the cause, which always returns 409.
+            throw new ResponseStatusException(ifMatch == null ? HttpStatus.CONFLICT : HttpStatus.PRECONDITION_FAILED,
+                    "Task version has changed");
+        }
+        TaskResponse response = task.response();
         if (cache != null) afterCommit(() -> cache.evict(id));
-        return task.response();
+        return response;
     }
 
     private TaskResponse find(long id) {

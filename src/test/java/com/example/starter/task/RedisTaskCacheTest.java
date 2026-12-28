@@ -24,20 +24,20 @@ class RedisTaskCacheTest {
 
     @Test
     void readsValidValue() {
-        when(values.get("starter:tasks:v1:{7}")).thenReturn("{\"id\":7,\"title\":\"Task\"}");
+        when(values.get("starter:tasks:v2:{7}")).thenReturn("{\"id\":7,\"title\":\"Task\",\"version\":0}");
         assertEquals(new TaskResponse(7, "Task"), cache.get(7).orElseThrow());
     }
 
     @Test
     void ignoresMalformedOrMismatchedValues() {
-        when(values.get("starter:tasks:v1:{7}")).thenReturn("{", "{\"id\":8,\"title\":\"wrong\"}");
+        when(values.get("starter:tasks:v2:{7}")).thenReturn("{", "{\"id\":8,\"title\":\"wrong\"}");
         assertTrue(cache.get(7).isEmpty());
         assertTrue(cache.get(7).isEmpty());
     }
 
     @Test
     void redisFailureDoesNotPropagate() {
-        when(values.get("starter:tasks:v1:{7}")).thenThrow(new IllegalStateException("unavailable"));
+        when(values.get("starter:tasks:v2:{7}")).thenThrow(new IllegalStateException("unavailable"));
         assertTrue(cache.get(7).isEmpty());
         doThrow(new IllegalStateException("unavailable")).when(redis).opsForValue();
         assertTrue(cache.generation(7).isEmpty());
