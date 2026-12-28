@@ -1,0 +1,28 @@
+databaseChangeLog:
+  - changeSet:
+      id: 003-create-task-snapshot-audit
+      author: starter
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - changeSetExecuted: { id: "003", author: starter, changeLogFile: db/changelog/003-kafka.sql }
+      changes:
+        - createTable:
+            tableName: task_snapshot_audit
+            columns:
+              - column:
+                  name: event_id
+                  type: ${type.uuid}
+                  constraints: { nullable: false, primaryKey: true, primaryKeyName: task_snapshot_audit_pkey }
+              - column:
+                  name: task_id
+                  type: bigint
+                  constraints: { nullable: false }
+              - column:
+                  name: title
+                  type: ${type.text}(120)
+                  constraints: { nullable: false }
+              - column:
+                  name: received_at
+                  type: ${type.instant}
+                  constraints: { nullable: false }

@@ -1,17 +1,21 @@
 package com.example.starter.task.query;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Map;
 import java.util.UUID;
 
+import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest(properties = {"app.auth.enabled=false", "springdoc.api-docs.enabled=false"})
@@ -20,11 +24,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional
 class TaskQueryApiTest {
     @Autowired MockMvc mvc;
-    @Autowired JdbcClient jdbc;
+    @Autowired ObjectMapper json;
 
-    private long insert(String title) {
-        return jdbc.sql("INSERT INTO tasks (title) VALUES (:title) RETURNING id")
-                .param("title", title).query(Long.class).single();
+    private long insert(String title) throws Exception {
+        MockHttpServletResponse response = mvc.perform(post("/api/v1/tasks").contentType(APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("title", title))))
+                .andExpect(status().isCreated()).andReturn().getResponse();
+        return json.readTree(response.getContentAsString()).get("id").asLong();
     }
 
     @Test
@@ -50,15 +56,18 @@ class TaskQueryApiTest {
     }
 
     @Test
-    void filterTreatsWildcardsAndQuotesAsLiteralText() throws Exception {
+    void filterTreatsPatternCharactersAsLiteralText() throws Exception {
         String prefix = UUID.randomUUID().toString();
-        String title = prefix + " A%_!' OR 1=1";
-        insert(title);
+        // These characters are LIKE wildcards or escapes on at least one supported database.
+        String title = prefix + " A%_![x]\\^' OR 1=1";
+        long id = insert(title);
         insert(prefix + " Axyz");
-        mvc.perform(get("/api/v1/tasks").param("title", prefix + " a%_!'"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items.length()").value(1))
-                .andExpect(jsonPath("$.items[0].title").value(title));
+        for (String filter : new String[]{" a%_!", "[x]", "\\^'", " A%_![X]\\^' or 1=1"}) {
+            mvc.perform(get("/api/v1/tasks").param("title", filter).param("after", Long.toString(id - 1)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.items.length()").value(1))
+                    .andExpect(jsonPath("$.items[0].title").value(title));
+        }
     }
 
     @Test

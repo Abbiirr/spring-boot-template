@@ -1,0 +1,17 @@
+databaseChangeLog:
+  - changeSet:
+      id: 005-add-task-version
+      author: starter
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - changeSetExecuted: { id: 005-task-version, author: starter, changeLogFile: db/changelog/005-task-version.sql }
+      changes:
+        - addColumn:
+            tableName: tasks
+            columns:
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints: { nullable: false }

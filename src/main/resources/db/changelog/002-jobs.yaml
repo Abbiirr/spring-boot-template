@@ -1,0 +1,37 @@
+databaseChangeLog:
+  - changeSet:
+      id: 002-create-task-daily-snapshots
+      author: starter
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - changeSetExecuted: { id: "002", author: starter, changeLogFile: db/changelog/002-jobs.sql }
+      changes:
+        - createTable:
+            tableName: task_daily_snapshots
+            columns:
+              - column:
+                  name: snapshot_day
+                  type: date
+                  constraints: { nullable: false, primaryKey: true, primaryKeyName: task_daily_snapshots_pkey }
+              - column:
+                  name: sampled_task_count
+                  type: int
+                  constraints: { nullable: false }
+              - column:
+                  name: captured_at
+                  type: ${type.instant}
+                  constraints: { nullable: false }
+
+  - changeSet:
+      id: 002-check-task-daily-snapshots
+      author: starter
+      comment: Standard SQL. Liquibase open source has no change type for check constraints.
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - changeSetExecuted: { id: "002", author: starter, changeLogFile: db/changelog/002-jobs.sql }
+      changes:
+        - sql: { sql: "ALTER TABLE task_daily_snapshots ADD CONSTRAINT task_daily_snapshots_sampled_task_count_check CHECK (sampled_task_count BETWEEN 0 AND 1000)" }
+      rollback:
+        - sql: { sql: "ALTER TABLE task_daily_snapshots DROP CONSTRAINT task_daily_snapshots_sampled_task_count_check" }

@@ -1,9 +1,26 @@
 databaseChangeLog:
-  - include:
-      file: db/changelog/001-tasks.sql
-  - include:
-      file: db/changelog/002-jobs.sql
-  - include:
-      file: db/changelog/003-kafka.sql
-  - include:
-      file: db/changelog/004-rabbit.sql
+  # Column types that have no single spelling across databases. Hibernate maps UUID, Instant
+  # and String attributes to the same types and validates them at startup.
+  # Use ${type.uuid}, ${type.instant} and ${type.text}(n) in every changelog.
+  - property: { name: type.uuid, value: uuid, dbms: "postgresql,mariadb" }
+  - property: { name: type.uuid, value: binary(16), dbms: mysql }
+  - property: { name: type.uuid, value: uniqueidentifier, dbms: mssql }
+  - property: { name: type.uuid, value: raw(16), dbms: oracle }
+  - property: { name: type.instant, value: timestamp with time zone, dbms: postgresql }
+  - property: { name: type.instant, value: datetime(6), dbms: "mysql,mariadb" }
+  - property: { name: type.instant, value: datetimeoffset(6), dbms: mssql }
+  - property: { name: type.instant, value: timestamp(6) with time zone, dbms: oracle }
+  - property: { name: type.text, value: varchar, dbms: "postgresql,mysql,mariadb" }
+  # Unicode text, with a length in characters, needs the national type on these databases.
+  - property: { name: type.text, value: nvarchar, dbms: "mssql,oracle" }
+
+  # The first releases of this template shipped 001-007 as PostgreSQL SQL files. Changesets that
+  # replace one of them are marked as run, not executed, when the original is in the history table.
+  # See docs/database.md. Changesets added after 007 need no such precondition.
+  - include: { file: db/changelog/001-tasks.yaml }
+  - include: { file: db/changelog/002-jobs.yaml }
+  - include: { file: db/changelog/003-kafka.yaml }
+  - include: { file: db/changelog/004-rabbit.yaml }
+  - include: { file: db/changelog/005-task-version.yaml }
+  - include: { file: db/changelog/006-saga.yaml }
+  - include: { file: db/changelog/007-outbox.yaml }

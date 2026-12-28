@@ -1,0 +1,24 @@
+databaseChangeLog:
+  - changeSet:
+      id: 004-create-task-notification-receipts
+      author: starter
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - changeSetExecuted: { id: "004", author: starter, changeLogFile: db/changelog/004-rabbit.sql }
+      changes:
+        - createTable:
+            tableName: task_notification_receipts
+            columns:
+              - column:
+                  name: event_id
+                  type: ${type.uuid}
+                  constraints: { nullable: false, primaryKey: true, primaryKeyName: task_notification_receipts_pkey }
+              - column:
+                  name: task_id
+                  type: bigint
+                  constraints: { nullable: false }
+              - column:
+                  name: received_at
+                  type: ${type.instant}
+                  constraints: { nullable: false }

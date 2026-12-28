@@ -1,0 +1,22 @@
+databaseChangeLog:
+  - changeSet:
+      id: 001-create-tasks
+      author: starter
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - changeSetExecuted: { id: "001", author: starter, changeLogFile: db/changelog/001-tasks.sql }
+      changes:
+        - createTable:
+            tableName: tasks
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  generationType: BY DEFAULT
+                  constraints: { nullable: false, primaryKey: true, primaryKeyName: tasks_pkey }
+              - column:
+                  name: title
+                  type: ${type.text}(120)
+                  constraints: { nullable: false }

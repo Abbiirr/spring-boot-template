@@ -1,0 +1,203 @@
+databaseChangeLog:
+  - changeSet:
+      id: 006-create-saga-inventory
+      author: starter
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - changeSetExecuted: { id: 006-saga, author: starter, changeLogFile: db/changelog/006-saga.sql }
+      changes:
+        - createTable:
+            tableName: saga_inventory
+            columns:
+              - column:
+                  name: sku
+                  type: ${type.text}(120)
+                  constraints: { nullable: false, primaryKey: true, primaryKeyName: saga_inventory_pkey }
+              - column:
+                  name: available
+                  type: int
+                  constraints: { nullable: false }
+
+  - changeSet:
+      id: 006-create-saga-credit
+      author: starter
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - changeSetExecuted: { id: 006-saga, author: starter, changeLogFile: db/changelog/006-saga.sql }
+      changes:
+        - createTable:
+            tableName: saga_credit
+            columns:
+              - column:
+                  name: id
+                  type: int
+                  constraints: { nullable: false, primaryKey: true, primaryKeyName: saga_credit_pkey }
+              - column:
+                  name: balance_cents
+                  type: bigint
+                  constraints: { nullable: false }
+
+  - changeSet:
+      id: 006-create-saga-orders
+      author: starter
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - changeSetExecuted: { id: 006-saga, author: starter, changeLogFile: db/changelog/006-saga.sql }
+      changes:
+        - createTable:
+            tableName: saga_orders
+            columns:
+              - column:
+                  name: id
+                  type: ${type.uuid}
+                  constraints: { nullable: false, primaryKey: true, primaryKeyName: saga_orders_pkey }
+              - column:
+                  name: request_id
+                  type: ${type.uuid}
+                  constraints: { nullable: false, unique: true, uniqueConstraintName: saga_orders_request_id_key }
+              - column:
+                  name: sku
+                  type: ${type.text}(120)
+                  constraints: { nullable: false }
+              - column:
+                  name: quantity
+                  type: int
+                  constraints: { nullable: false }
+              - column:
+                  name: status
+                  type: ${type.text}(24)
+                  constraints: { nullable: false }
+              - column:
+                  name: step
+                  type: ${type.text}(16)
+                  constraints: { nullable: false }
+              - column:
+                  name: attempts
+                  type: int
+                  defaultValueNumeric: 0
+                  constraints: { nullable: false }
+              - column:
+                  name: last_error
+                  type: ${type.text}(240)
+              - column:
+                  name: failure_reason
+                  type: ${type.text}(240)
+              - column:
+                  name: next_attempt_at
+                  type: ${type.instant}
+                  constraints: { nullable: false }
+              - column:
+                  name: created_at
+                  type: ${type.instant}
+                  constraints: { nullable: false }
+              - column:
+                  name: updated_at
+                  type: ${type.instant}
+                  constraints: { nullable: false }
+
+  - changeSet:
+      id: 006-index-saga-orders-due
+      author: starter
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - changeSetExecuted: { id: 006-saga, author: starter, changeLogFile: db/changelog/006-saga.sql }
+      changes:
+        - createIndex:
+            indexName: saga_orders_due
+            tableName: saga_orders
+            columns:
+              - column: { name: status }
+              - column: { name: next_attempt_at }
+
+  - changeSet:
+      id: 006-create-saga-reservations
+      author: starter
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - changeSetExecuted: { id: 006-saga, author: starter, changeLogFile: db/changelog/006-saga.sql }
+      changes:
+        - createTable:
+            tableName: saga_reservations
+            columns:
+              - column:
+                  name: order_id
+                  type: ${type.uuid}
+                  constraints: { nullable: false, primaryKey: true, primaryKeyName: saga_reservations_pkey, foreignKeyName: saga_reservations_order_id_fkey, references: saga_orders(id) }
+              - column:
+                  name: sku
+                  type: ${type.text}(120)
+                  constraints: { nullable: false, foreignKeyName: saga_reservations_sku_fkey, references: saga_inventory(sku) }
+              - column:
+                  name: quantity
+                  type: int
+                  constraints: { nullable: false }
+
+  - changeSet:
+      id: 006-create-saga-ledger
+      author: starter
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - changeSetExecuted: { id: 006-saga, author: starter, changeLogFile: db/changelog/006-saga.sql }
+      changes:
+        - createTable:
+            tableName: saga_ledger
+            columns:
+              - column:
+                  name: id
+                  type: ${type.uuid}
+                  constraints: { nullable: false, primaryKey: true, primaryKeyName: saga_ledger_pkey }
+              - column:
+                  name: order_id
+                  type: ${type.uuid}
+                  constraints: { nullable: false, foreignKeyName: saga_ledger_order_id_fkey, references: saga_orders(id), unique: true, uniqueConstraintName: saga_ledger_order_id_entry_type_key }
+              # Columns that share a unique constraint name form one composite constraint. It limits each order
+              # to one charge and one refund. MySQL also uses it as the index of the foreign key.
+              - column:
+                  name: entry_type
+                  type: ${type.text}(8)
+                  constraints: { nullable: false, unique: true, uniqueConstraintName: saga_ledger_order_id_entry_type_key }
+              - column:
+                  name: amount_cents
+                  type: bigint
+                  constraints: { nullable: false }
+              - column:
+                  name: created_at
+                  type: ${type.instant}
+                  constraints: { nullable: false }
+
+  - changeSet:
+      id: 006-check-saga-values
+      author: starter
+      comment: Standard SQL. Liquibase open source has no change type for check constraints.
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - changeSetExecuted: { id: 006-saga, author: starter, changeLogFile: db/changelog/006-saga.sql }
+      changes:
+        - sql: { sql: "ALTER TABLE saga_inventory ADD CONSTRAINT saga_inventory_available_check CHECK (available >= 0)" }
+        - sql: { sql: "ALTER TABLE saga_credit ADD CONSTRAINT saga_credit_id_check CHECK (id = 1)" }
+        - sql: { sql: "ALTER TABLE saga_credit ADD CONSTRAINT saga_credit_balance_cents_check CHECK (balance_cents >= 0)" }
+        - sql: { sql: "ALTER TABLE saga_orders ADD CONSTRAINT saga_orders_quantity_check CHECK (quantity > 0)" }
+        - sql: { sql: "ALTER TABLE saga_orders ADD CONSTRAINT saga_orders_status_check CHECK (status IN ('PROCESSING','COMPLETED','CANCELLING','CANCELLED','FAILED','MANUAL_REVIEW'))" }
+        - sql: { sql: "ALTER TABLE saga_orders ADD CONSTRAINT saga_orders_step_check CHECK (step IN ('RESERVE','CHARGE','FINISH','REFUND','RELEASE','DONE'))" }
+        - sql: { sql: "ALTER TABLE saga_orders ADD CONSTRAINT saga_orders_attempts_check CHECK (attempts >= 0)" }
+        - sql: { sql: "ALTER TABLE saga_reservations ADD CONSTRAINT saga_reservations_quantity_check CHECK (quantity > 0)" }
+        - sql: { sql: "ALTER TABLE saga_ledger ADD CONSTRAINT saga_ledger_entry_type_check CHECK (entry_type IN ('CHARGE','REFUND'))" }
+        - sql: { sql: "ALTER TABLE saga_ledger ADD CONSTRAINT saga_ledger_amount_cents_check CHECK (amount_cents > 0)" }
+      rollback:
+        - sql: { sql: "ALTER TABLE saga_ledger DROP CONSTRAINT saga_ledger_amount_cents_check" }
+        - sql: { sql: "ALTER TABLE saga_ledger DROP CONSTRAINT saga_ledger_entry_type_check" }
+        - sql: { sql: "ALTER TABLE saga_reservations DROP CONSTRAINT saga_reservations_quantity_check" }
+        - sql: { sql: "ALTER TABLE saga_orders DROP CONSTRAINT saga_orders_attempts_check" }
+        - sql: { sql: "ALTER TABLE saga_orders DROP CONSTRAINT saga_orders_step_check" }
+        - sql: { sql: "ALTER TABLE saga_orders DROP CONSTRAINT saga_orders_status_check" }
+        - sql: { sql: "ALTER TABLE saga_orders DROP CONSTRAINT saga_orders_quantity_check" }
+        - sql: { sql: "ALTER TABLE saga_credit DROP CONSTRAINT saga_credit_balance_cents_check" }
+        - sql: { sql: "ALTER TABLE saga_credit DROP CONSTRAINT saga_credit_id_check" }
+        - sql: { sql: "ALTER TABLE saga_inventory DROP CONSTRAINT saga_inventory_available_check" }

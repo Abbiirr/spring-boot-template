@@ -1,0 +1,96 @@
+databaseChangeLog:
+  - changeSet:
+      id: 007-create-task-snapshot-outbox
+      author: starter
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - changeSetExecuted: { id: "007", author: starter, changeLogFile: db/changelog/007-outbox.sql }
+      changes:
+        - createTable:
+            tableName: task_snapshot_outbox
+            columns:
+              - column:
+                  name: event_id
+                  type: ${type.uuid}
+                  constraints: { nullable: false, primaryKey: true, primaryKeyName: task_snapshot_outbox_pkey }
+              - column:
+                  name: task_id
+                  type: bigint
+                  constraints: { nullable: false }
+              - column:
+                  name: title
+                  type: ${type.text}(120)
+                  constraints: { nullable: false }
+              - column:
+                  name: status
+                  type: ${type.text}(16)
+                  defaultValue: PENDING
+                  constraints: { nullable: false }
+              - column:
+                  name: attempts
+                  type: int
+                  defaultValueNumeric: 0
+                  constraints: { nullable: false }
+              - column:
+                  name: next_attempt_at
+                  type: ${type.instant}
+                  constraints: { nullable: false }
+              - column:
+                  name: claim_token
+                  type: ${type.uuid}
+              - column:
+                  name: lease_until
+                  type: ${type.instant}
+              - column:
+                  name: created_at
+                  type: ${type.instant}
+                  constraints: { nullable: false }
+              - column:
+                  name: sent_at
+                  type: ${type.instant}
+
+  - changeSet:
+      id: 007-index-task-snapshot-outbox-due
+      author: starter
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - changeSetExecuted: { id: "007", author: starter, changeLogFile: db/changelog/007-outbox.sql }
+      changes:
+        - createIndex:
+            indexName: task_snapshot_outbox_due
+            tableName: task_snapshot_outbox
+            columns:
+              - column: { name: status }
+              - column: { name: next_attempt_at }
+
+  - changeSet:
+      id: 007-index-task-snapshot-outbox-leases
+      author: starter
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - changeSetExecuted: { id: "007", author: starter, changeLogFile: db/changelog/007-outbox.sql }
+      changes:
+        - createIndex:
+            indexName: task_snapshot_outbox_leases
+            tableName: task_snapshot_outbox
+            columns:
+              - column: { name: status }
+              - column: { name: lease_until }
+
+  - changeSet:
+      id: 007-check-task-snapshot-outbox
+      author: starter
+      comment: Standard SQL. Liquibase open source has no change type for check constraints.
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - changeSetExecuted: { id: "007", author: starter, changeLogFile: db/changelog/007-outbox.sql }
+      changes:
+        - sql: { sql: "ALTER TABLE task_snapshot_outbox ADD CONSTRAINT task_snapshot_outbox_status CHECK (status IN ('PENDING','SENDING','SENT','DEAD'))" }
+        - sql: { sql: "ALTER TABLE task_snapshot_outbox ADD CONSTRAINT task_snapshot_outbox_attempts CHECK (attempts >= 0)" }
+      rollback:
+        - sql: { sql: "ALTER TABLE task_snapshot_outbox DROP CONSTRAINT task_snapshot_outbox_attempts" }
+        - sql: { sql: "ALTER TABLE task_snapshot_outbox DROP CONSTRAINT task_snapshot_outbox_status" }
