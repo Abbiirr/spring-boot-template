@@ -1,5 +1,6 @@
 package com.example.starter.task;
 
+import com.example.starter.messaging.outbox.TaskSnapshotEnqueuer;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -19,10 +20,14 @@ class TaskService {
     /** Null unless the Redis cache is enabled. */
     @Nullable
     private final TaskCache cache;
+    /** Null unless the outbox is enabled. */
+    @Nullable
+    private final TaskSnapshotEnqueuer outbox;
 
     @Transactional
     public TaskResponse create(String title) {
         TaskResponse response = tasks.save(new Task(title.strip())).response();
+        if (outbox != null) outbox.enqueue(response.id(), response.title());
         return response;
     }
 
@@ -57,6 +62,7 @@ class TaskService {
                     "Task version has changed");
         }
         TaskResponse response = task.response();
+        if (outbox != null) outbox.enqueue(response.id(), response.title());
         if (cache != null) afterCommit(() -> cache.evict(id));
         return response;
     }

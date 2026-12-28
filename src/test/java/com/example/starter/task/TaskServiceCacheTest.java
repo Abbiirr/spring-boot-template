@@ -14,7 +14,7 @@ class TaskServiceCacheTest {
     private final TaskCache cache = mock(TaskCache.class);
 
     private TaskService configuredService() {
-        return new TaskService(repository, cache);
+        return new TaskService(repository, cache, null);
     }
 
     @AfterEach
