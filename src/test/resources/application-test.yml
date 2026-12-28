@@ -3,3 +3,12 @@ spring:
     url: ${TEST_DB_URL}
     username: ${TEST_DB_USERNAME}
     password: ${TEST_DB_PASSWORD}
+    hikari:
+      # Spring caches one context per configuration, and all their pools share one database server.
+      minimum-idle: 1
+  jpa:
+    properties:
+      hibernate.generate_statistics: true
+logging:
+  level:
+    org.hibernate.engine.internal.StatisticalLoggingSessionEventListener: "off"

@@ -55,10 +55,10 @@ class InfrastructureConfigurationTest {
             assertThat(context).hasSingleBean(StringRedisTemplate.class);
             assertThat(context).hasSingleBean(KafkaTemplate.class);
             assertThat(context).hasSingleBean(RabbitTemplate.class);
-            var rabbit = context.getBean(RabbitProperties.class);
+            RabbitProperties rabbit = context.getBean(RabbitProperties.class);
             assertThat(rabbit.getPublisherConfirmType().name()).isEqualTo("CORRELATED");
             assertThat(rabbit.isPublisherReturns()).isTrue();
-            var kafka = context.getBean(KafkaProperties.class);
+            KafkaProperties kafka = context.getBean(KafkaProperties.class);
             assertThat(kafka.getProducer().getKeySerializer().getName())
                     .isEqualTo("org.apache.kafka.common.serialization.StringSerializer");
             assertThat(kafka.getConsumer().getValueDeserializer().getName())

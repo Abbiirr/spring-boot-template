@@ -46,6 +46,11 @@ spring:
     publisher-returns: true
   lifecycle:
     timeout-per-shutdown-phase: 25s
+logging:
+  level:
+    # Hibernate logs each SQL error before throwing it. Duplicate keys are an expected outcome of
+    # idempotent inserts, and unexpected errors are still logged with the exception that carries them.
+    org.hibernate.engine.jdbc.spi.SqlExceptionHelper: "off"
 server:
   port: 8080
   shutdown: graceful
@@ -72,8 +77,11 @@ app:
     enabled: ${RABBIT_ENABLED:false}
   jobs:
     enabled: ${JOBS_ENABLED:false}
+  saga:
+    enabled: ${SAGA_ENABLED:false}
   auth:
     enabled: ${AUTH_ENABLED:true}
+    scopes-enabled: ${AUTH_SCOPES_ENABLED:false}
     issuer: ${JWT_ISSUER:}
     jwks: ${JWT_JWKS_URI:}
     audience: ${JWT_AUDIENCE:}

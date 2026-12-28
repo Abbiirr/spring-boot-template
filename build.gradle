@@ -12,6 +12,18 @@ java {
 
 repositories { mavenCentral() }
 
+// The database property in gradle.properties selects the one JDBC driver that is packaged.
+def databaseDrivers = [
+        postgresql: 'org.postgresql:postgresql',
+        mysql     : 'com.mysql:mysql-connector-j',
+        mariadb   : 'org.mariadb.jdbc:mariadb-java-client',
+        sqlserver : 'com.microsoft.sqlserver:mssql-jdbc',
+        oracle    : 'com.oracle.database.jdbc:ojdbc11'
+]
+if (!databaseDrivers.containsKey(database)) {
+    throw new GradleException("Unknown database '${database}'. Use one of: ${databaseDrivers.keySet().join(', ')}")
+}
+
 dependencies {
     implementation platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
     implementation 'org.springframework.boot:spring-boot-starter-web'
@@ -25,11 +37,17 @@ dependencies {
     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.8.17'
     implementation 'org.liquibase:liquibase-core'
     compileOnly 'org.projectlombok:lombok'
+    annotationProcessor platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
     annotationProcessor 'org.projectlombok:lombok'
-    runtimeOnly 'org.postgresql:postgresql'
+    runtimeOnly databaseDrivers[database]
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
-tasks.named('test') { useJUnitPlatform() }
+tasks.named('test') {
+    useJUnitPlatform {
+        // Tests of the upgrade from the original PostgreSQL migrations need PostgreSQL.
+        if (database != 'postgresql') excludeTags 'postgresql'
+    }
+}
 tasks.named('bootJar') { archiveFileName = 'app.jar' }
