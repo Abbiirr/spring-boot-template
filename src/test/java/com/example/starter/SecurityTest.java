@@ -12,12 +12,16 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.*;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 
+import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.time.Instant;
 import java.util.Date;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest(properties = {"app.auth.enabled=true", "app.auth.issuer=https://issuer.example",
@@ -34,10 +38,10 @@ class SecurityTest {
         key = new RSAKeyGenerator(2048).keyID("test").generate();
         keys = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         keys.createContext("/keys", exchange -> {
-            var bytes = new JWKSet(key.toPublicJWK()).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            byte[] bytes = new JWKSet(key.toPublicJWK()).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
             exchange.sendResponseHeaders(200, bytes.length);
-            try (var output = exchange.getResponseBody()) { output.write(bytes); }
+            try (OutputStream output = exchange.getResponseBody()) { output.write(bytes); }
         });
         keys.start();
         registry.add("app.auth.jwks", () -> "http://127.0.0.1:" + keys.getAddress().getPort() + "/keys");
@@ -49,20 +53,26 @@ class SecurityTest {
     }
 
     private String bearer(String issuer, String audience, long ttl) throws Exception {
-        var claims = new JWTClaimsSet.Builder().subject("service").issuer(issuer).audience(audience)
-                .expirationTime(Date.from(Instant.now().plusSeconds(ttl))).build();
-        var jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID("test").build(), claims);
-        jwt.sign(new RSASSASigner(key));
+        return bearer(key, issuer, audience, Date.from(Instant.now().plusSeconds(ttl)));
+    }
+
+    private String bearer(RSAKey signingKey, String issuer, String audience, Date expiration) throws Exception {
+        JWTClaimsSet.Builder builder = new JWTClaimsSet.Builder().subject("service").issuer(issuer);
+        if (audience != null) builder.audience(audience);
+        if (expiration != null) builder.expirationTime(expiration);
+        JWTClaimsSet claims = builder.build();
+        SignedJWT jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID("test").build(), claims);
+        jwt.sign(new RSASSASigner(signingKey));
         return "Bearer " + jwt.serialize();
     }
 
     @Test
     void requiresValidToken() throws Exception {
-        var path = "/api/v1/tasks/-1";
+        String path = "/api/v1/tasks/-1";
         mvc.perform(get(path)).andExpect(status().isUnauthorized())
                 .andExpect(header().string("WWW-Authenticate", "Bearer"))
                 .andExpect(jsonPath("$.status").value(401));
-        for (var invalid : new String[]{"Bearer invalid", bearer("https://other.example", "tasks", 300),
+        for (String invalid : new String[]{"Bearer invalid", bearer("https://other.example", "tasks", 300),
                 bearer("https://issuer.example", "other", 300), bearer("https://issuer.example", "tasks", -300)}) {
             mvc.perform(get(path).header("Authorization", invalid)).andExpect(status().isUnauthorized());
         }
@@ -77,5 +87,33 @@ class SecurityTest {
         mvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());
         mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"));
+    }
+
+    @Test
+    void rejectsUntrustedOrIncompleteTokens() throws Exception {
+        RSAKey untrusted = new RSAKeyGenerator(2048).keyID("test").generate();
+        Date expiration = Date.from(Instant.now().plusSeconds(300));
+        for (String token : new String[]{
+                bearer(untrusted, "https://issuer.example", "tasks", expiration),
+                bearer(key, "https://issuer.example", null, expiration),
+                bearer(key, "https://issuer.example", "tasks", null)}) {
+            mvc.perform(get("/api/v1/tasks/-1").header("Authorization", token))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.status").value(401));
+        }
+    }
+
+    @Test
+    void protectsMutationsAndAllowsAuthenticatedCreateAndRead() throws Exception {
+        String body = "{\"title\":\"Authenticated task\"}";
+        mvc.perform(post("/api/v1/tasks").contentType(APPLICATION_JSON).content(body))
+                .andExpect(status().isUnauthorized());
+        String token = bearer("https://issuer.example", "tasks", 300);
+        MvcResult result = mvc.perform(post("/api/v1/tasks").header("Authorization", token)
+                        .contentType(APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.title").value("Authenticated task"))
+                .andReturn();
+        mvc.perform(get(result.getResponse().getHeader("Location")).header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.title").value("Authenticated task"));
     }
 }
